@@ -1,1 +1,10 @@
 /Jellyfin
+/config
+/.env
+/Transmission
+/compose.yml.bak
+/backups
+/state
+/usb-diagnose-*.txt
+__pycache__/
+*.tmp

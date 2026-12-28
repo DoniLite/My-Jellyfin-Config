@@ -1,23 +1,120 @@
 services:
   jellyfin:
-    image: jellyfin/jellyfin
+    build:
+      context: ./jellyfin-vaapi
+      dockerfile: Dockerfile
+    image: jellyfin/jellyfin:vaapi
     container_name: jellyfin
-    user: "1000:1000"
+    user: "${PUID:-1000}:${PGID:-1000}"
+    group_add:
+      - "993"
+      - "44"
+    devices:
+      - /dev/dri:/dev/dri
     ports:
       - 8096:8096/tcp
       - 7359:7359/udp
     volumes:
       - ./Jellyfin/config:/config
       - ./Jellyfin/cache:/cache
-      - type: bind
-        source: ~/Videos/Valkyrie Apocalypse S02 MULTi 1080p WEB AV1 AAC -Tsundere-Raws (NF)
-        target: /Valkyrie Apocalypse S02
-        read_only: true
-      - type: bind
-        source: ~/Videos/Valkyrie Apocalypse S03 MULTi 1080p WEB AV1 AAC -Tsundere-Raws (NF)
-        target: /Valkyrie Apocalypse S03
-        read_only: true
-    restart: 'unless-stopped'
+      - ${MEDIA_ROOT}:/Videos:rslave
+    restart: unless-stopped
     # Optional - may be necessary for docker healthcheck to pass if running in host network mode
     extra_hosts:
       - 'host.docker.internal:host-gateway'
+
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    container_name: qbittorrent
+    environment:
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-Africa/Algiers}
+      - WEBUI_PORT=8080
+    volumes:
+      - ./config/qbittorrent:/config
+      - ${MEDIA_ROOT}:/Videos:rslave
+    ports:
+      - 127.0.0.1:8080:8080
+      - 6881:6881
+      - 6881:6881/udp
+    restart: unless-stopped
+
+  sonarr:
+    image: lscr.io/linuxserver/sonarr:latest
+    container_name: sonarr
+    environment:
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-Africa/Algiers}
+    volumes:
+      - ./config/sonarr:/config
+      - ${MEDIA_ROOT}:/Videos:rslave
+    ports:
+      - 127.0.0.1:8989:8989
+    restart: unless-stopped
+
+  radarr:
+    image: lscr.io/linuxserver/radarr:latest
+    container_name: radarr
+    environment:
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-Africa/Algiers}
+    volumes:
+      - ./config/radarr:/config
+      - ${MEDIA_ROOT}:/Videos:rslave
+    ports:
+      - 127.0.0.1:7878:7878
+    restart: unless-stopped
+
+  prowlarr:
+    image: lscr.io/linuxserver/prowlarr:latest
+    container_name: prowlarr
+    environment:
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-Africa/Algiers}
+    volumes:
+      - ./config/prowlarr:/config
+    ports:
+      - 127.0.0.1:9696:9696
+    restart: unless-stopped
+
+  seerr:
+    image: ghcr.io/seerr-team/seerr:latest
+    container_name: seerr
+    init: true
+    environment:
+      - LOG_LEVEL=info
+      - TZ=${TZ:-Africa/Algiers}
+      - PORT=5055
+    volumes:
+      - ./config/seerr:/app/config
+    ports:
+      - 5055:5055
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:5055/api/v1/settings/public || exit 1
+      start_period: 20s
+      timeout: 3s
+      interval: 15s
+      retries: 3
+
+  bazarr:
+    image: lscr.io/linuxserver/bazarr:latest
+    container_name: bazarr
+    environment:
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-Africa/Algiers}
+    volumes:
+      - ./config/bazarr:/config
+      - ${MEDIA_ROOT}:/Videos:rslave
+    ports:
+      - 127.0.0.1:6767:6767
+    restart: unless-stopped

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Applique la configuration voulue à Sonarr et Radarr. Relançable sans risque.
 
-- formats personnalisés `VF` (+1000) et `x265` (+100) ;
+- formats personnalisés `VF` (+1000), `VOSTFR` (+500) et `x265` (+100) ;
 - profil `Léger (x265)` : 720p/1080p, mises à niveau jusqu'à la VF (score 1000),
-  VOSTFR acceptée en repli ; Radarr accepte aussi DVD/SD en repli.
+  VOSTFR acceptée en repli (+500), rien sans français ; Radarr accepte aussi DVD/SD en repli.
 
 Commandes:
   apply [--dry-run]
@@ -17,7 +17,8 @@ import sys
 import media_cleanup as mc
 
 PROFILE = "Léger (x265)"
-VF_REGEX = r"(?i)\b(vff|vfq|vfi|vf2|vf|truefrench|french|multi)\b"
+# MULTi = plusieurs pistes audio, dont le français ; « Multi-Subs » = sous-titres seulement, souvent sans français
+VF_REGEX = r"(?i)\b(vff|vfq|vfi|vf2|vf|truefrench|french|multi(?![ ._-]?subs?\b))\b"
 VOST_REGEX = r"(?i)\b(vostfr|vost|subfrench)\b"
 X265_REGEX = r"(?i)\b(x265|hevc|h\.?265)\b"
 HD = {"HDTV-720p", "WEBRip-720p", "WEBDL-720p", "Bluray-720p", "HDTV-1080p", "WEBRip-1080p", "WEBDL-1080p", "Bluray-1080p"}
@@ -29,10 +30,13 @@ def title_spec(name: str, regex: str, negate: bool = False, required: bool = Tru
             "fields": [{"name": "value", "value": regex}]}
 
 
+MIN_SCORE = 500  # une sortie sans VF ni VOSTFR est refusée
+
 WANTED_FORMATS = {
     "VF": {"score": 1000, "specs": [title_spec("VF ou MULTi dans le titre", VF_REGEX),
                                      title_spec("Pas VOSTFR", VOST_REGEX, negate=True)],
            "aliases": ["VFF/MULTi"]},
+    "VOSTFR": {"score": 500, "specs": [title_spec("VOSTFR dans le titre", VOST_REGEX)], "aliases": []},
     "x265": {"score": 100, "specs": [title_spec("x265", X265_REGEX, required=False)], "aliases": []},
 }
 
@@ -84,7 +88,7 @@ def ensure_profile(app: str, base: str, key: str, format_ids: dict[str, int], dr
             item["allowed"] = name in allowed
         elif item.get("items"):
             item["allowed"] = any(quality_name(i) in allowed for i in item["items"])
-    profile.update({"upgradeAllowed": True, "minFormatScore": 0, "cutoffFormatScore": 1000, "minUpgradeFormatScore": 1})
+    profile.update({"upgradeAllowed": True, "minFormatScore": MIN_SCORE, "cutoffFormatScore": 1000, "minUpgradeFormatScore": 1})
     scores = {format_ids.get(n): w["score"] for n, w in WANTED_FORMATS.items() if format_ids.get(n)}
     known = {f["format"] for f in profile.get("formatItems", [])}
     for fid in scores:
